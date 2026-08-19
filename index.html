@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Flying Birds</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    min-height: 100vh;
+    display: flex; justify-content: center; align-items: center;
+    font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+    background: linear-gradient(135deg, #0f172a, #1e293b, #334155);
+    overflow: hidden;
+  }
+  .mute-btn {
+    position: fixed; top: 16px; right: 16px; z-index: 300;
+    width: 48px; height: 48px; border: none; border-radius: 50%;
+    font-size: 22px; cursor: pointer;
+    background: rgba(255,255,255,0.92); color: #0f172a;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+    transition: transform 0.15s ease;
+  }
+  .mute-btn:hover { transform: scale(1.1); }
+  .game-card {
+    position: relative;
+    border-radius: 18px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.55);
+    overflow: hidden;
+    user-select: none;
+  }
+  canvas { display: block; cursor: pointer; }
+  .hud {
+    position: absolute; top: 12px; left: 12px; right: 12px;
+    display: flex; justify-content: space-between;
+    pointer-events: none; z-index: 20;
+  }
+  .hud-item {
+    background: rgba(15,23,42,0.85);
+    color: #fff; font-weight: 800; font-size: 15px;
+    padding: 7px 14px; border-radius: 999px;
+    letter-spacing: 0.5px;
+    box-shadow: 0 3px 10px rgba(0,0,0,0.3);
+  }
+  .hud-item.gold { color: #fbbf24; }
+  .overlay {
+    position: absolute; inset: 0; z-index: 100;
+    display: none;
+    justify-content: center; align-items: center;
+    background: rgba(15,23,42,0.78);
+    backdrop-filter: blur(4px);
+  }
+  .overlay.active { display: flex; }
+  .popup-card {
+    width: 300px; max-width: 88%;
+    background: #ffffff;
+    border-radius: 20px;
+    padding: 28px 24px 24px;
+    text-align: center;
+    box-shadow: 0 18px 50px rgba(0,0,0,0.45);
+    animation: popIn 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  @keyframes popIn {
+    0% { transform: scale(0.3); opacity: 0; }
+    100% { transform: scale(1); opacity: 1; }
+  }
+  .popup-emoji { font-size: 56px; line-height: 1; margin-bottom: 8px; }
+  .popup-card h2 { font-size: 32px; font-weight: 900; letter-spacing: -0.5px; }
+  .popup-card.lose h2 { color: #dc2626; }
+  .popup-card.win h2 { color: #16a34a; }
+  .popup-card p { color: #475569; font-size: 15px; margin: 6px 0 18px; font-weight: 600; }
+  .btn {
+    display: block; width: 100%;
+    border: none; border-radius: 12px;
+    padding: 14px 0; margin-top: 10px;
+    font-size: 17px; font-weight: 800; cursor: pointer;
+    transition: transform 0.12s ease, filter 0.12s ease;
+  }
+  .btn:hover { transform: translateY(-2px); filter: brightness(1.1); }
+  .btn:active { transform: translateY(0) scale(0.97); }
+  .btn.primary-lose { background: linear-gradient(135deg, #f97316, #dc2626); color: #fff; box-shadow: 0 6px 18px rgba(220,38,38,0.45); }
+  .btn.primary-win { background: linear-gradient(135deg, #22c55e, #15803d); color: #fff; box-shadow: 0 6px 18px rgba(34,197,94,0.45); }
+  .btn.ghost { background: #1e293b; color: #e2e8f0; }
+  /* Menu screen */
+  #menuOverlay {
+    background: rgba(15,23,42,0.82);
+    backdrop-filter: blur(6px);
+  }
+  .menu-card {
+    width: 340px; max-width: 90%;
+    background: #ffffff;
+    border-radius: 22px;
+    padding: 34px 26px 26px;
+    text-align: center;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+    animation: popIn 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .menu-bird { font-size: 64px; display: inline-block; animation: floatBird 2.2s ease-in-out infinite; }
+  @keyframes floatBird { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+  .menu-card h1 {
+    font-size: 42px; font-weight: 900; color: #0f172a;
+    letter-spacing: -1px; margin-top: 4px;
+  }
+  .menu-card h1 span { color: #0891b2; }
+  .menu-card .sub { color: #475569; font-size: 14px; font-weight: 600; margin: 10px 0 20px; line-height: 1.5; }
+  .btn.start { background: linear-gradient(135deg, #0ea5e9, #0369a1); color: #fff; font-size: 20px; padding: 16px 0; box-shadow: 0 8px 22px rgba(14,165,233,0.45); }
+  .menu-levels { display: flex; justify-content: center; gap: 6px; margin-top: 16px; }
+  .menu-levels .dot {
+    width: 22px; height: 22px; border-radius: 50%;
+    background: #e2e8f0; color: #475569;
+    font-size: 11px; font-weight: 800;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .menu-levels .dot.hi { background: #0ea5e9; color: #fff; }
+</style>
+</head>
+<body>
+
+<button class="mute-btn" id="muteBtn" title="Mute / Unmute">🔊</button>
+
+<div class="game-card" id="gameCard">
+  <canvas id="gameCanvas" width="420" height="640"></canvas>
+
+  <div class="hud" id="hud">
+    <div class="hud-item" id="hudLevel">LEVEL 1</div>
+    <div class="hud-item gold" id="hudProgress">🕊 0 / 8</div>
+  </div>
+
+  <!-- MENU -->
+  <div class="overlay" id="menuOverlay">
+    <div class="menu-card">
+      <div class="menu-bird">🐦</div>
+      <h1>Flying <span>Birds</span></h1>
+      <p class="sub">Tap, click or press <b>SPACE</b> to flap.<br>
+      Dodge the pipes and clear all <b>8</b> of them to beat the level.<br>
+      <b>8 levels</b> — each one gets faster and tighter!</p>
+      <button class="btn start" id="startBtn">▶ Start Game</button>
+      <div class="menu-levels" id="menuLevelDots">
+        <div class="dot hi">1</div><div class="dot">2</div><div class="dot">3</div><div class="dot">4</div>
+        <div class="dot">5</div><div class="dot">6</div><div class="dot">7</div><div class="dot">8</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- YOU LOST -->
+  <div class="overlay" id="loseOverlay">
+    <div class="popup-card lose">
+      <div class="popup-emoji">😵</div>
+      <h2>You Lost!</h2>
+      <p id="loseLevelText">Level 1</p>
+      <button class="btn primary-lose" id="retryBtn">🔄 Retry Level</button>
+      <button class="btn ghost" id="menuBtnLose">🏠 Menu</button>
+    </div>
+  </div>
+
+  <!-- YOU WON -->
+  <div class="overlay" id="winOverlay">
+    <div class="popup-card win">
+      <div class="popup-emoji">🎉</div>
+      <h2>You Won!</h2>
+      <p id="winLevelText">Level 1 Complete!</p>
+      <button class="btn primary-win" id="nextBtn">➡️ Move to Next Level</button>
+      <button class="btn ghost" id="menuBtnWin">🏠 Menu</button>
+    </div>
+  </div>
+
+  <!-- FINAL (beat all 8) -->
+  <div class="overlay" id="finalOverlay">
+    <div class="popup-card win">
+      <div class="popup-emoji">🏆</div>
+      <h2>You Won!</h2>
+      <p>You beat all 8 levels!</p>
+      <button class="btn primary-win" id="playAgainBtn">🔁 Play Again</button>
+      <button class="btn ghost" id="menuBtnFinal">🏠 Menu</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  // ---------- Canvas ----------
+  var canvas = document.getElementById('gameCanvas');
+  var ctx = canvas.getContext('2d');
+  var W = canvas.width, H = canvas.height;
+  var GROUND_H = 70;
+  var GROUND_Y = H - GROUND_H;
+
+  // ---------- Audio ----------
+  var audioCtx = null, muted = false;
+  function initAudio() {
+    if (audioCtx) return;
+    try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
+  }
+  function tone(freq, freqEnd, type, dur, vol) {
+    if (!audioCtx || muted) return;
+    var t = audioCtx.currentTime;
+    var osc = audioCtx.createOscillator();
+    var g = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t);
+    if (freqEnd) osc.frequency.exponentialRampToValueAtTime(freqEnd, t + dur);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(g); g.connect(audioCtx.destination);
+    osc.start(t); osc.stop(t + dur + 0.02);
+  }
+  function sndFlap()  { tone(320, 620, 'triangle', 0.09, 0.14); }
+  function sndScore() { tone(880, 880, 'sine', 0.08, 0.16); setTimeout(function(){ tone(1318, 1318, 'sine', 0.1, 0.16); }, 70); }
+  function sndHit()   { tone(180, 60, 'square', 0.18, 0.22); }
+  function sndLose()  { tone(400, 90, 'sawtooth', 0.5, 0.2); }
+  function sndWin()   { [523, 659, 784, 1046].forEach(function(f, i){ setTimeout(function(){ tone(f, f, 'triangle', 0.16, 0.2); }, i * 110); }); }
+  function sndClick() { tone(660, 660, 'sine', 0.06, 0.1); }
+
+  var muteBtn = document.getElementById('muteBtn');
+  muteBtn.addEventListener('click', function (e) {
+    e.stopPropagation();
+    muted = !muted;
+    muteBtn.textContent = muted ? '🔇' : '🔊';
+    if (!muted) sndClick();
+  });
+  document.addEventListener('click', function (e) {
+    initAudio();
+    if (e.target.tagName === 'BUTTON' && !muted) sndClick();
+  });
+
+  // ---------- Level config ----------
+  var PIPES_PER_LEVEL = 8;
+  var LEVELS = [];
+  (function buildLevels() {
+    for (var i = 1; i <= 8; i++) {
+      LEVELS.push({
+        number: i,
+        speed: 2.2 + (i - 1) * 0.24,        // faster
+        gap: 176 - (i - 1) * 8,             // tighter
+        spacing: 250 - i * 8,               // pipes closer together
+        name: ['Warm-up', 'Picking up speed', 'Tighter gaps', 'Getting serious',
+               'Wind is picking up', 'Narrow escapes', 'Almost there!', 'FINAL CHALLENGE'][i - 1]
+      });
+    }
+  })();
+
+  var SKIES = [
+    ['#7EC8E3', '#CDF4FF'],
+    ['#6FB8DE', '#BFEAFF'],
+    ['#FBCF8C', '#FFE9C7'],
+    ['#F5A96E', '#FFD9A8'],
+    ['#9B7EDE', '#D9C6F5'],
+    ['#6E7FD8', '#AEC0F0'],
+    ['#4A5FA8', '#8CA6E8'],
+    ['#1B2A52', '#3E5C8A']
+  ];
+
+  // ---------- Game state ----------
+  var state = 'menu'; // menu | ready | playing | dying | win
+  var level = 1;
+  var bird, pipes, score, clouds, stars, confetti;
+  var flapT = 0, frameT = 0, readyBaseY = 0;
+  var dieTimer = 0;
+
+  function resetWorld() {
+    bird = { x: 140, y: H * 0.45, vy: 0, r: 14, rot: 0 };
+    pipes = [];
+    score = 0;
+    clouds = [];
+    for (var i = 0; i < 6; i++) {
+      clouds.push({ x: Math.random() * W, y: 40 + Math.random() * 180, s: 0.7 + Math.random() * 0.8, spd: 0.2 + Math.random() * 0.3 });
+    }
+    stars = [];
+    for (var j = 0; j < 70; j++) {
+      stars.push({ x: Math.random() * W, y: Math.random() * (GROUND_Y - 40), r: 0.6 + Math.random() * 1.4, tw: Math.random() * 6 });
+    }
+    confetti = [];
+    readyBaseY = H * 0.45;
+    frameT = 0; flapT = 0;
+  }
+
+  function startLevel(n) {
+    level = n;
+    resetWorld();
+    state = 'ready';
+    updateHud();
+    var lvl = LEVELS[level - 1];
+    hudLevel.textContent = 'LEVEL ' + level;
+    hudProgress.textContent = '🕊 ' + score + ' / ' + PIPES_PER_LEVEL;
+  }
+
+  function startGame() {
+    hideAllOverlays();
+    startLevel(1);
+  }
+
+  function flap() {
+    if (state === 'ready') { state = 'playing'; }
+    if (state !== 'playing') return;
+    bird.vy = -7.6;
+    flapT = 1;
+    sndFlap();
+  }
+
+  // ---------- Collision ----------
+  function circleRect(cx, cy, r, rx, ry, rw, rh) {
+    var nx = Math.max(rx, Math.min(cx, rx + rw));
+    var ny = Math.max(ry, Math.min(cy, ry + rh));
+    var dx = cx - nx, dy = cy - ny;
+    return (dx * dx + dy * dy) < r * r;
+  }
+  function hitPipe(pipe) {
+    var r = bird.r - 2;
+    return circleRect(bird.x, bird.y, r, pipe.x, 0, pipe.w, pipe.gapTop) ||
+           circleRect(bird.x, bird.y, r, pipe.x, pipe.gapBottom, pipe.w, GROUND_Y - pipe.gapBottom);
+  }
+
+  // ---------- Update ----------
+  function update() {
+    frameT += 0.016;
+
+    // clouds always scroll
+    clouds.forEach(function (c) {
+      c.x -= c.spd * (state === 'playing' ? 1.5 : 1);
+      if (c.x < -80) { c.x = W + 80; c.y = 40 + Math.random() * 180; }
+    });
+
+    if (state === 'ready') {
+      bird.y = readyBaseY + Math.sin(frameT * 3) * 7;
+      bird.rot = -0.15;
+      return;
+    }
+
+    if (state === 'playing') {
+      // physics
+      bird.vy += 0.5;
+      if (bird.vy > 10) bird.vy = 10;
+      bird.y += bird.vy;
+      bird.rot = Math.max(-0.5, Math.min(1.2, bird.vy * 0.12));
+
+      var lvl = LEVELS[level - 1];
+
+      // spawn pipes
+      var last = pipes[pipes.length - 1];
+      if (!last || last.x < W - lvl.spacing) {
+        var gap = lvl.gap;
+        var minTop = 60, maxTop = GROUND_Y - gap - 60;
+        var gapCenter = minTop + Math.random() * (maxTop - minTop);
+        pipes.push({
+          x: W + 10, w: 62,
+          gapTop: gapCenter - gap / 2,
+          gapBottom: gapCenter + gap / 2,
+          passed: false
+        });
+      }
+
+      // move pipes
+      pipes.forEach(function (p) { p.x -= lvl.speed; });
+      // remove pipes that are fully off-screen
+      pipes = pipes.filter(function (p) { return p.x > -120; });
+
+      // scoring
+      pipes.forEach(function (p) {
+        if (!p.passed && p.x + p.w < bird.x) {
+          p.passed = true;
+          score++;
+          sndScore();
+          updateHud();
+          if (score >= PIPES_PER_LEVEL) { winLevel(); return; }
+        }
+      });
+
+      // collisions
+      if (bird.y + bird.r >= GROUND_Y) {
+        bird.y = GROUND_Y - bird.r;
+        loseLevel();
+        return;
+      }
+      for (var i = 0; i < pipes.length; i++) {
+        if (hitPipe(pipes[i])) { loseLevel(); return; }
+      }
+    }
+
+    if (state === 'dying') {
+      bird.vy += 0.6;
+      if (bird.vy > 12) bird.vy = 12;
+      bird.y += bird.vy;
+      bird.rot = Math.min(1.5, bird.rot + 0.08);
+      dieTimer -= 0.016;
+      if (bird.y >= GROUND_Y - bird.r) { bird.y = GROUND_Y - bird.r; }
+      if (dieTimer <= 0) { showLoseOverlay(); }
+    }
+
+    if (state === 'win') { updateConfetti(); }
+    if (flapT > 0) flapT -= 0.12;
+  }
+
+  function winLevel() {
+    state = 'win';
+    sndWin();
+    spawnConfetti();
+    var text = level >= 8 ? 'You beat all 8 levels!' : 'Level ' + level + ' Complete!';
+    winLevelText.textContent = text;
+    setTimeout(function () {
+      if (level >= 8) showOverlay('finalOverlay');
+      else showOverlay('winOverlay');
+    }, 650);
+  }
+
+  function loseLevel() {
+    if (state === 'dying') return;
+    state = 'dying';
+    dieTimer = 0.9;
+    sndHit();
+    setTimeout(sndLose, 120);
+    loseLevelText.textContent = 'Level ' + level;
+  }
+
+  // ---------- Overlays ----------
+  function showOverlay(id) {
+    hideAllOverlays();
+    document.getElementById(id).classList.add('active');
+  }
+  function showLoseOverlay() {
+    state = 'lose';
+    showOverlay('loseOverlay');
+  }
+  function hideAllOverlays() {
+    ['menuOverlay', 'loseOverlay', 'winOverlay', 'finalOverlay'].forEach(function (id) {
+      document.getElementById(id).classList.remove('active');
+    });
+  }
+  function showMenu() {
+    state = 'menu';
+    hideAllOverlays();
+    showOverlay('menuOverlay');
+    hudLevel.textContent = 'LEVEL 1';
+    hudProgress.textContent = '🕊 0 / 8';
+    resetWorld();
+  }
+  function updateHud() {
+    hudLevel.textContent = 'LEVEL ' + level;
+    hudProgress.textContent = '🕊 ' + score + ' / ' + PIPES_PER_LEVEL;
+  }
+
+  // ---------- Confetti ----------
+  function spawnConfetti() {
+    var colors = ['#ef4444', '#fbbf24', '#22c55e', '#3b82f6', '#8b5cf6', '#ec4899', '#f97316', '#38bdf8'];
+    for (var i = 0; i < 80; i++) {
+      confetti.push({
+        x: Math.random() * W, y: H + 20,
+        vx: (Math.random() - 0.5) * 8,
+        vy: -(Math.random() * 10 + 8),
+        life: 1.6, color: colors[Math.floor(Math.random() * colors.length)],
+        size: 3 + Math.random() * 6,
+        rot: Math.random() * Math.PI * 2,
+        rotSpd: (Math.random() - 0.5) * 0.2
+      });
+    }
+  }
+  function updateConfetti() {
+    for (var i = confetti.length - 1; i >= 0; i--) {
+      var c = confetti[i];
+      c.x += c.vx; c.y += c.vy; c.vy += 0.25;
+      c.life -= 0.015; c.rot += c.rotSpd;
+      if (c.life <= 0 || c.y > H + 50) confetti.splice(i, 1);
+    }
+  }
+
+  // ---------- Draw ----------
+  function draw() {
+    var sky = SKIES[level - 1];
+    var grad = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
+    grad.addColorStop(0, sky[0]);
+    grad.addColorStop(1, sky[1]);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, GROUND_Y);
+
+    // stars on night level
+    if (level === 8) {
+      stars.forEach(function (s) {
+        var a = 0.4 + 0.6 * Math.abs(Math.sin(frameT * 2 + s.tw));
+        ctx.globalAlpha = a;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.globalAlpha = 1;
+    }
+
+    // clouds
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    clouds.forEach(function (c) {
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.scale(c.s, c.s);
+      ctx.beginPath();
+      ctx.arc(0, 0, 18, 0, Math.PI * 2);
+      ctx.arc(16, -8, 14, 0, Math.PI * 2);
+      ctx.arc(-16, -6, 13, 0, Math.PI * 2);
+      ctx.arc(2, 8, 16, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    });
+
+    // pipes
+    pipes.forEach(function (p) {
+      drawPipe(p);
+    });
+
+    // ground
+    ctx.fillStyle = '#d9b64d';
+    ctx.fillRect(0, GROUND_Y, W, GROUND_H);
+    ctx.fillStyle = '#7ec850';
+    ctx.fillRect(0, GROUND_Y, W, 18);
+    ctx.fillStyle = 'rgba(0,0,0,0.15)';
+    ctx.fillRect(0, GROUND_Y + 18, W, 3);
+    // scrolling ground stripes
+    ctx.fillStyle = '#c4a23f';
+    var off = (frameT * 40) % 40;
+    for (var gx = -40 + off; gx < W + 40; gx += 40) {
+      ctx.beginPath();
+      ctx.moveTo(gx, GROUND_Y + 24);
+      ctx.lineTo(gx + 22, GROUND_Y + 24);
+      ctx.lineTo(gx + 28, H);
+      ctx.lineTo(gx + 6, H);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // bird
+    drawBird();
+
+    // confetti on top
+    confetti.forEach(function (c) {
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.rotate(c.rot);
+      ctx.globalAlpha = Math.min(1, c.life);
+      ctx.fillStyle = c.color;
+      ctx.fillRect(-c.size / 2, -c.size / 2, c.size, c.size * 0.6);
+      ctx.restore();
+    });
+    ctx.globalAlpha = 1;
+
+    // ready prompt
+    if (state === 'ready') {
+      var lvl = LEVELS[level - 1];
+      ctx.fillStyle = 'rgba(15,23,42,0.55)';
+      roundRect(ctx, W / 2 - 130, 110, 260, 96, 16); ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.font = '800 30px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Level ' + level, W / 2, 150);
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = '700 14px "Segoe UI", sans-serif';
+      ctx.fillText(lvl.name, W / 2, 176);
+      ctx.fillStyle = 'rgba(255,255,255,0.92)';
+      ctx.font = '600 13px "Segoe UI", sans-serif';
+      ctx.fillText('Tap / Click / SPACE to fly!', W / 2, 196);
+    }
+  }
+
+  function drawPipe(p) {
+    var lipH = 24;
+    // top pipe
+    var g1 = ctx.createLinearGradient(p.x, 0, p.x + p.w, 0);
+    g1.addColorStop(0, '#4c9a2f'); g1.addColorStop(0.5, '#6fbf3f'); g1.addColorStop(1, '#3c7d25');
+    ctx.fillStyle = g1;
+    ctx.fillRect(p.x, 0, p.w, p.gapTop);
+    ctx.fillRect(p.x - 4, p.gapTop - lipH, p.w + 8, lipH);
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    ctx.fillRect(p.x, p.gapTop - lipH, p.w, 4);
+    // bottom pipe
+    ctx.fillStyle = g1;
+    ctx.fillRect(p.x, p.gapBottom, p.w, GROUND_Y - p.gapBottom);
+    ctx.fillRect(p.x - 4, p.gapBottom, p.w + 8, lipH);
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    ctx.fillRect(p.x, p.gapBottom + lipH - 4, p.w, 4);
+  }
+
+  function drawBird() {
+    var wing = Math.sin(flapT * 9) * 0.7 + (state === 'ready' ? Math.sin(frameT * 5) * 0.25 : 0);
+    ctx.save();
+    ctx.translate(bird.x, bird.y);
+    ctx.rotate(bird.rot);
+    // tail
+    ctx.fillStyle = '#e8b93a';
+    ctx.beginPath();
+    ctx.moveTo(-14, -2);
+    ctx.lineTo(-26, -8);
+    ctx.lineTo(-24, 2);
+    ctx.lineTo(-27, 8);
+    ctx.lineTo(-14, 5);
+    ctx.closePath();
+    ctx.fill();
+    // body
+    ctx.fillStyle = '#FFD93D';
+    ctx.strokeStyle = 'rgba(0,0,0,0.2)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 17, 14, 0, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+    // belly
+    ctx.fillStyle = '#FFF3C4';
+    ctx.beginPath();
+    ctx.ellipse(2, 5, 11, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // wing
+    ctx.save();
+    ctx.translate(-3, 1);
+    ctx.rotate(wing);
+    ctx.fillStyle = '#F5B93F';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 9, 5.5, -0.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    // eye
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.arc(9, -4, 5.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#1f2937';
+    ctx.beginPath();
+    ctx.arc(10.4, -4, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+    // beak
+    ctx.fillStyle = '#f97316';
+    ctx.beginPath();
+    ctx.moveTo(13, 0);
+    ctx.lineTo(23, 2.5);
+    ctx.lineTo(13, 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // ---------- Round rect ----------
+  function roundRect(c, x, y, w, h, r) {
+    c.beginPath();
+    c.moveTo(x + r, y);
+    c.arcTo(x + w, y, x + w, y + h, r);
+    c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r);
+    c.arcTo(x, y, x + w, y, r);
+    c.closePath();
+  }
+
+  // ---------- Main loop ----------
+  function loop() {
+    requestAnimationFrame(loop);
+    update();
+    draw();
+  }
+
+  // ---------- Input ----------
+  function handlePress(e) {
+    if (e && e.target && e.target.tagName === 'BUTTON') return;
+    initAudio();
+    if (state === 'menu' || state === 'win') return;
+    if (state === 'lose' || state === 'dying') return;
+    flap();
+  }
+  canvas.addEventListener('mousedown', handlePress);
+  canvas.addEventListener('touchstart', function (e) { e.preventDefault(); handlePress(); }, { passive: false });
+  document.addEventListener('keydown', function (e) {
+    if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+      e.preventDefault();
+      if (state === 'menu' || state === 'win') return;
+      if (state === 'dying') return;
+      if (state === 'lose' || state === 'final') return;
+      initAudio();
+      flap();
+    }
+  });
+
+  // ---------- Buttons ----------
+  var hudLevel = document.getElementById('hudLevel');
+  var hudProgress = document.getElementById('hudProgress');
+  var loseLevelText = document.getElementById('loseLevelText');
+  var winLevelText = document.getElementById('winLevelText');
+
+  document.getElementById('startBtn').addEventListener('click', function () { startGame(); });
+  document.getElementById('retryBtn').addEventListener('click', function () { hideAllOverlays(); startLevel(level); });
+  document.getElementById('nextBtn').addEventListener('click', function () { hideAllOverlays(); startLevel(level + 1); });
+  document.getElementById('playAgainBtn').addEventListener('click', function () { hideAllOverlays(); startLevel(1); });
+  document.getElementById('menuBtnLose').addEventListener('click', showMenu);
+  document.getElementById('menuBtnWin').addEventListener('click', showMenu);
+  document.getElementById('menuBtnFinal').addEventListener('click', showMenu);
+
+  // ---------- Boot ----------
+  resetWorld();
+  showMenu();
+
+  // debug hooks for testing
+  window.__fb = { flap: flap, win: winLevel, lose: loseLevel, getState: function () { return { state: state, level: level, score: score }; }, getWorld: function () { return { bird: { x: bird.x, y: bird.y, vy: bird.vy }, pipes: pipes.map(function (p) { return { x: p.x, gapTop: p.gapTop, gapBottom: p.gapBottom }; }), level: LEVELS[level - 1] }; } };
+
+  loop();
+})();
+</script>
+</body>
+</html>
